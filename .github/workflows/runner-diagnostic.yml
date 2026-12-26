@@ -1,0 +1,21 @@
+name: Runner allocation diagnostic
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runner-check:
+    name: Minimal GitHub-hosted runner test
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner allocation
+        run: |
+          echo "RUNNER_ALLOCATION_OK"
+          echo "runner=$RUNNER_NAME"
+          echo "os=$RUNNER_OS"
