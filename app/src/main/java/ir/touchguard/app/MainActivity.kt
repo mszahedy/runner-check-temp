@@ -2,6 +2,7 @@ package ir.touchguard.app
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -118,7 +119,7 @@ class MainActivity : Activity() {
             setTextColor(accent)
         }
         lockButton = Button(this).apply {
-            text = "قفل کردن تاچ"
+            text = "فعال‌سازی دکمه قفل در اعلان‌ها"
             textSize = 17f
             isAllCaps = false
             setOnClickListener { startLock() }
@@ -129,7 +130,7 @@ class MainActivity : Activity() {
             setOnClickListener { openOverlaySettings() }
         }
         val note = TextView(this).apply {
-            text = "برای بازکردن قفل، رمز تعیین‌شده را وارد کن. این برنامه از یک لایه روی صفحه استفاده می‌کند."
+            text = "پس از فعال‌سازی، وارد برنامه یا فیلم دلخواهت شو؛ از نوار اعلان‌ها «قفل تاچ» را بزن. با رمز، به همان صفحه برمی‌گردی."
             textSize = 13f
             gravity = Gravity.CENTER
             setTextColor(muted)
@@ -170,7 +171,7 @@ class MainActivity : Activity() {
 
     private fun refreshStatus(message: String? = null) {
         val hasPin = !prefs.getString("pin", null).isNullOrBlank()
-        status.text = message ?: if (hasPin) "رمز تنظیم شده است؛ آماده قفل کردن." else "برای شروع، یک رمز تعیین و ذخیره کن."
+        status.text = message ?: if (hasPin) "رمز تنظیم شده است؛ دکمه قفل را از اعلان‌های گوشی بزن." else "برای شروع، یک رمز تعیین و ذخیره کن."
         setupButton.text = if (hasPin) "تغییر رمز" else "ذخیره رمز"
         confirmPin.visibility = View.VISIBLE
     }
@@ -203,12 +204,33 @@ class MainActivity : Activity() {
             openOverlaySettings()
             return
         }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 301)
+            return
+        }
+        activateNotificationLock()
+    }
+
+    private fun activateNotificationLock() {
         try {
             val intent = Intent(this, TouchLockService::class.java)
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent) else startService(intent)
+            status.text = "فعال شد؛ حالا وارد برنامه دلخواه شو و از اعلان‌ها «قفل تاچ» را بزن."
             window.decorView.postDelayed({ moveTaskToBack(true) }, 350)
         } catch (e: Exception) {
-            status.text = "اجرای قفل ناموفق بود: ${e.localizedMessage ?: "خطای نامشخص"}"
+            status.text = "فعال‌سازی ناموفق بود: ${e.localizedMessage ?: "خطای نامشخص"}"
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 301) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                activateNotificationLock()
+            } else {
+                status.text = "برای نمایش دکمه قفل، اجازه اعلان‌های TouchGuard را فعال کن."
+            }
         }
     }
 
