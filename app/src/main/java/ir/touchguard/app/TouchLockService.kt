@@ -7,7 +7,6 @@ import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
 import android.view.*
-import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import android.graphics.Typeface
 
@@ -16,23 +15,38 @@ class TouchLockService : Service() {
     private var overlay: View? = null
     private val prefs by lazy { getSharedPreferences("touchguard", Context.MODE_PRIVATE) }
 
+    companion object {
+        const val ACTION_LOCK = "ir.touchguard.app.ACTION_LOCK"
+        private const val CHANNEL_ID = "touchguard_lock"
+        private const val NOTIFICATION_ID = 71
+    }
+
     override fun onCreate() {
         super.onCreate()
-        startForeground(71, notification())
-        showLock()
+        startForeground(NOTIFICATION_ID, notification())
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_LOCK && overlay == null) showLock()
+        return START_STICKY
     }
 
     private fun notification(): Notification {
-        val channelId = "touchguard_lock"
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(channelId, "قفل لمس", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(CHANNEL_ID, "قفل لمس", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
-        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, channelId) else Notification.Builder(this)
-        return builder.setContentTitle("TouchGuard فعال است")
-            .setContentText("صفحه قفل شده؛ برای باز کردن رمز را وارد کن.")
+        val lockIntent = Intent(this, TouchLockService::class.java).setAction(ACTION_LOCK)
+        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+            (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
+        val lockPendingIntent = PendingIntent.getService(this, 72, lockIntent, pendingFlags)
+        val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        return builder.setContentTitle("TouchGuard آماده است")
+            .setContentText("برای قفل‌کردن لمس‌ها، دکمه «قفل تاچ» را بزن.")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setOngoing(true).build()
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_lock_lock, "قفل تاچ", lockPendingIntent)
+            .build()
     }
 
     private fun showLock() {
@@ -77,8 +91,6 @@ class TouchLockService : Service() {
             setOnClickListener {
                 if (pin.text.toString() == prefs.getString("pin", null)) {
                     removeOverlay()
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
                 } else {
                     error.text = "رمز اشتباه است"
                     pin.text.clear()
@@ -109,7 +121,7 @@ class TouchLockService : Service() {
             windowManager?.addView(root, params)
             root.requestFocus()
         } catch (_: Exception) {
-            stopSelf()
+            overlay = null
         }
     }
 
